@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lugia vs Kyogre Battle</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            background: #001a33;
+        }
+        
+        #gameCanvas {
+            display: block;
+            margin: 0 auto;
+            border: 2px solid #0066cc;
+        }
+        
+        #gameUI {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        }
+        
+        .healthBar {
+            display: inline-block;
+            width: 200px;
+            height: 30px;
+            background: #333;
+            border: 3px solid #fff;
+            border-radius: 15px;
+            margin: 0 20px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .healthFill {
+            height: 100%;
+            background: linear-gradient(to bottom, #4CAF50, #2E7D32);
+            transition: width 0.3s ease;
+            border-radius: 12px;
+        }
+        
+        .playerLabel {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        
+        #menu {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            color: white;
+        }
+        
+        button {
+            font-size: 18px;
+            padding: 10px 20px;
+            margin: 10px;
+            background: #0066cc;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #0052a3;
+        }
+        
+        .pokemonSelect {
+            display: inline-block;
+            margin: 10px;
+            padding: 20px;
+            background: rgba(0, 100, 200, 0.3);
+            border: 2px solid #0066cc;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .pokemonSelect:hover {
+            background: rgba(0, 100, 200, 0.5);
+            transform: scale(1.05);
+        }
+        
+        .pokemonSelect.selected {
+            background: rgba(0, 100, 200, 0.7);
+            border-color: #00ccff;
+        }
+        
+    </style>
+</head>
+<body>
+    <div id="gameUI" style="display: none;">
+        <div style="display: flex; align-items: center; justify-content: center;">
+            <div>
+                <div class="playerLabel">Player: <span id="p1Pokemon"></span></div>
+                <div class="healthBar">
+                    <div id="p1Health" class="healthFill" style="width: 100%"></div>
+                </div>
+                <div>HP: <span id="p1HP">100</span>/100</div>
+            </div>
+            <div style="margin: 0 40px;">
+                <h2 style="margin: 0;">VS</h2>
+            </div>
+            <div>
+                <div class="playerLabel">Computer: <span id="p2Pokemon"></span></div>
+                <div class="healthBar">
+                    <div id="p2Health" class="healthFill" style="width: 100%"></div>
+                </div>
+                <div>HP: <span id="p2HP">100</span>/100</div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="menu">
+        <h1>Lugia vs Kyogre Battle</h1>
+        
+        <div id="pokemonSelection">
+            <h3>Choose Your Pokémon:</h3>
+            <div class="pokemonSelect" onclick="selectPokemon('lugia')" id="lugiaSelect">
+                <h4>Lugia</h4>
+                <p>The Diving Pokémon</p>
+            </div>
+            <div class="pokemonSelect" onclick="selectPokemon('kyogre')" id="kyogreSelect">
+                <h4>Kyogre</h4>
+                <p>The Sea Basin Pokémon</p>
+            </div>
+            <br>
+            <button onclick="startGame()" id="startBtn" style="display: none;">Start Battle!</button>
+        </div>
+        <div style="margin-top: 20px;">
+            <p><strong>Controls:</strong></p>
+            <p>WASD to move, Q to attack</p>
+        </div>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+    
+    <script>
+        // Image storage
+        const pokemonImages = {
+            lugia: null,
+            kyogre: null
+        };
+        
+        // Load pre-existing images from folder
+        function loadPokemonImages() {
+            const lugiaImg = new Image();
+            lugiaImg.onload = function() {
+                pokemonImages.lugia = lugiaImg;
+                checkImagesLoaded();
+            };
+            lugiaImg.src = 'Lugia.png';
+            
+            const kyogreImg = new Image();
+            kyogreImg.onload = function() {
+                pokemonImages.kyogre = kyogreImg;
+                checkImagesLoaded();
+            };
+            kyogreImg.src = 'Kyogre.png';
+        }
+        
+        function checkImagesLoaded() {
+            if (pokemonImages.lugia && pokemonImages.kyogre) {
+                document.getElementById('startBtn').style.display = 'inline-block';
+            }
+        }
+        
+        // Load images on page load
+        loadPokemonImages();
+        
+        // Global game variables
+        let canvas, ctx, player1Pokemon = '', gameStarted = false, waterLevel;
+        let player1, player2, particles = [], attacks = [], bubbles = [], waves = [], keys = {};
+        
+        // Game functions
+        window.selectPokemon = function(pokemon) {
+            player1Pokemon = pokemon;
+            document.getElementById('lugiaSelect').classList.toggle('selected', pokemon === 'lugia');
+            document.getElementById('kyogreSelect').classList.toggle('selected', pokemon === 'kyogre');
+            
+            // Show start button if images are loaded and pokemon is selected
+            if (pokemonImages.lugia && pokemonImages.kyogre) {
+                document.getElementById('startBtn').style.display = 'inline-block';
+            }
+        };
+        
+        window.startGame = function() {
+            if (!player1Pokemon || !pokemonImages.lugia || !pokemonImages.kyogre) {
+                alert('Please select a Pokémon first!');
+                return;
+            }
+            
+            // Hide menu
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('gameUI').style.display = 'block';
+            
+            // Initialize game
+            initGame();
+        };
+        
+        function initGame() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            canvas.width = 1200;
+            canvas.height = 700;
+            waterLevel = canvas.height * 0.6;
+            
+            // Initialize players
+            const player2Pokemon = player1Pokemon === 'lugia' ? 'kyogre' : 'lugia';
+            
+            player1 = new Pokemon(200, waterLevel - 100, player1Pokemon, true);
+            player2 = new Pokemon(canvas.width - 200, waterLevel + 50, player2Pokemon, false);
+            
+            // Update UI
+            document.getElementById('p1Pokemon').textContent = player1Pokemon.toUpperCase();
+            document.getElementById('p2Pokemon').textContent = player2Pokemon.toUpperCase();
+            
+            // Initialize waves
+            for (let i = 0; i < 5; i++) {
+                waves.push(new Wave(i * canvas.width / 5));
+            }
+            
+            // Start game
+            gameStarted = true;
+            gameLoop();
+        }
+        
+        class Pokemon {
+            constructor(x, y, type, isPlayer) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.isPlayer = isPlayer;
+                this.width = 120;
+                this.height = 100;
+                this.vx = 0;
+                this.vy = 0;
+                this.health = 100;
+                this.maxHealth = 100;
+                this.attackCooldown = 0;
+                this.animationTime = 0;
+                this.facing = 1;
+                this.isUnderwater = y > waterLevel;
+                this.rotation = 0;
+                this.bobAmount = 0;
+            }
+            
+            update() {
+                this.animationTime += 0.1;
+                
+                // Apply physics
+                if (this.y < waterLevel - 10) {
+                    this.vy += 0.5; // Gravity
+                    this.rotation = this.vx * 0.02; // Tilt when moving
+                } else if (this.y > waterLevel + 10) {
+                    this.vy *= 0.95; // Water resistance
+                    this.vx *= 0.95;
+                    this.rotation = this.vx * 0.01;
+                    
+                    // Create bubbles
+                    if (Math.random() < 0.02) {
+                        bubbles.push(new Bubble(this.x, this.y));
+                    }
+                }
+                
+                // Bobbing animation
+                this.bobAmount = Math.sin(this.animationTime * 0.1) * 5;
+                
+                // Update position
+                this.x += this.vx;
+                this.y += this.vy;
+                
+                // Boundaries
+                this.x = Math.max(this.width/2, Math.min(canvas.width - this.width/2, this.x));
+                this.y = Math.max(50, Math.min(canvas.height - this.height/2 - 50, this.y));
+                
+                // Update states
+                this.isUnderwater = this.y > waterLevel;
+                if (this.vx > 0) this.facing = 1;
+                if (this.vx < 0) this.facing = -1;
+                
+                // Cooldowns
+                if (this.attackCooldown > 0) this.attackCooldown--;
+            }
+            
+            move(dx, dy) {
+                this.vx = dx * (this.isUnderwater ? 3 : 4.5);
+                this.vy = dy * (this.isUnderwater ? 3 : 4.5);
+            }
+            
+            attack() {
+                if (this.attackCooldown > 0) return;
+                
+                this.attackCooldown = 30;
+                
+                // Attack from front of Pokémon
+                const attackX = this.x + this.facing * 60;
+                const attackY = this.y;
+                
+                attacks.push(new Attack(
+                    attackX,
+                    attackY,
+                    this.facing * 6,
+                    0,
+                    this.type === 'lugia' ? 'aeroblast' : 'hydropump',
+                    this
+                ));
+                
+                // Create particles
+                for (let i = 0; i < 10; i++) {
+                    particles.push(new Particle(
+                        attackX,
+                        attackY,
+                        Math.random() * 4 - 2 + this.facing * 2,
+                        Math.random() * 4 - 2,
+                        this.type === 'lugia' ? '#87CEEB' : '#4169E1'
+                    ));
+                }
+            }
+            
+            takeDamage(amount) {
+                this.health = Math.max(0, this.health - amount);
+                
+                // Damage particles
+                for (let i = 0; i < 15; i++) {
+                    particles.push(new Particle(
+                        this.x + Math.random() * this.width - this.width/2,
+                        this.y + Math.random() * this.height - this.height/2,
+                        Math.random() * 6 - 3,
+                        Math.random() * 6 - 3,
+                        '#ff4444'
+                    ));
+                }
+            }
+            
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y + this.bobAmount);
+                ctx.rotate(this.rotation);
+                ctx.scale(this.facing, 1);
+                
+                // Draw the actual image
+                const img = pokemonImages[this.type];
+                if (img) {
+                    ctx.drawImage(img, -this.width/2, -this.height/2, this.width, this.height);
+                }
+                
+                ctx.restore();
+            }
+        }
+        
+        class Attack {
+            constructor(x, y, vx, vy, type, owner) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.type = type;
+                this.owner = owner;
+                this.age = 0;
+                this.maxAge = 60;
+                this.damage = type === 'aeroblast' ? 15 : 20;
+            }
+            
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.age++;
+                
+                // Trail particles
+                if (this.age % 3 === 0) {
+                    particles.push(new Particle(
+                        this.x + Math.random() * 10 - 5,
+                        this.y + Math.random() * 10 - 5,
+                        Math.random() * 2 - 1,
+                        Math.random() * 2 - 1,
+                        this.type === 'aeroblast' ? '#87CEEB' : '#4169E1',
+                        20
+                    ));
+                }
+                
+                return this.age < this.maxAge;
+            }
+            
+            draw() {
+                if (this.type === 'aeroblast') {
+                    // Wind attack
+                    ctx.save();
+                    ctx.translate(this.x, this.y);
+                    ctx.rotate(this.age * 0.3);
+                    
+                    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 28);
+                    gradient.addColorStop(0, 'rgba(135, 206, 235, 0.8)');
+                    gradient.addColorStop(1, 'rgba(135, 206, 235, 0)');
+                    
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 28, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    for (let i = 0; i < 3; i++) {
+                        const angle = (i / 3) * Math.PI * 2;
+                        ctx.moveTo(0, 0);
+                        ctx.lineTo(Math.cos(angle) * 21, Math.sin(angle) * 21);
+                    }
+                    ctx.stroke();
+                    
+                    ctx.restore();
+                } else {
+                    // Water attack
+                    ctx.save();
+                    ctx.translate(this.x, this.y);
+                    
+                    const gradient = ctx.createLinearGradient(-21, 0, 21, 0);
+                    gradient.addColorStop(0, 'rgba(65, 105, 225, 0)');
+                    gradient.addColorStop(0.5, 'rgba(65, 105, 225, 0.9)');
+                    gradient.addColorStop(1, 'rgba(65, 105, 225, 0)');
+                    
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(-21, -14, 42, 28);
+                    
+                    ctx.fillStyle = 'rgba(135, 206, 235, 0.7)';
+                    for (let i = 0; i < 3; i++) {
+                        ctx.beginPath();
+                        ctx.arc(
+                            Math.sin(this.age * 0.2 + i) * 10,
+                            Math.cos(this.age * 0.2 + i) * 5,
+                            3,
+                            0,
+                            Math.PI * 2
+                        );
+                        ctx.fill();
+                    }
+                    
+                    ctx.restore();
+                }
+            }
+            
+            checkCollision(target) {
+                const dx = this.x - target.x;
+                const dy = this.y - target.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                return distance < 50;
+            }
+        }
+        
+        class Particle {
+            constructor(x, y, vx, vy, color, life = 30) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.color = color;
+                this.life = life;
+                this.maxLife = life;
+            }
+            
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.2;
+                this.life--;
+                return this.life > 0;
+            }
+            
+            draw() {
+                const alpha = this.life / this.maxLife;
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+        
+        class Bubble {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = Math.random() * 2 - 1;
+                this.vy = -Math.random() * 2 - 1;
+                this.size = Math.random() * 5 + 3;
+                this.life = 100;
+            }
+            
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vx *= 0.99;
+                this.life--;
+                
+                if (this.y < waterLevel) {
+                    this.life = 0;
+                    for (let i = 0; i < 5; i++) {
+                        particles.push(new Particle(
+                            this.x,
+                            waterLevel,
+                            Math.random() * 4 - 2,
+                            -Math.random() * 3,
+                            'rgba(255, 255, 255, 0.8)'
+                        ));
+                    }
+                }
+                
+                return this.life > 0;
+            }
+            
+            draw() {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+        }
+        
+        class Wave {
+            constructor(x) {
+                this.x = x;
+                this.amplitude = Math.random() * 10 + 5;
+                this.frequency = Math.random() * 0.02 + 0.01;
+                this.phase = Math.random() * Math.PI * 2;
+                this.speed = Math.random() * 0.5 + 0.5;
+            }
+            
+            draw(time) {
+                return waterLevel + Math.sin(this.x * this.frequency + time * this.speed + this.phase) * this.amplitude;
+            }
+        }
+        
+        function drawBackground() {
+            // Sky gradient
+            const skyGradient = ctx.createLinearGradient(0, 0, 0, waterLevel);
+            skyGradient.addColorStop(0, '#87CEEB');
+            skyGradient.addColorStop(0.7, '#98D8E8');
+            skyGradient.addColorStop(1, '#B0E0E6');
+            ctx.fillStyle = skyGradient;
+            ctx.fillRect(0, 0, canvas.width, waterLevel);
+            
+            // Sun
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.arc(canvas.width - 150, 100, 40, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Sun rays
+            ctx.strokeStyle = '#FFD700';
+            ctx.lineWidth = 3;
+            for (let i = 0; i < 8; i++) {
+                const angle = (i / 8) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.moveTo(
+                    canvas.width - 150 + Math.cos(angle) * 50,
+                    100 + Math.sin(angle) * 50
+                );
+                ctx.lineTo(
+                    canvas.width - 150 + Math.cos(angle) * 70,
+                    100 + Math.sin(angle) * 70
+                );
+                ctx.stroke();
+            }
+            
+            // Clouds
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            for (let i = 0; i < 3; i++) {
+                const x = 200 + i * 300 + Math.sin(Date.now() * 0.0001 + i) * 50;
+                const y = 50 + i * 30;
+                
+                ctx.beginPath();
+                ctx.arc(x, y, 25, 0, Math.PI * 2);
+                ctx.arc(x + 20, y, 30, 0, Math.PI * 2);
+                ctx.arc(x + 40, y, 25, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // Water
+            const waterGradient = ctx.createLinearGradient(0, waterLevel, 0, canvas.height);
+            waterGradient.addColorStop(0, '#4682B4');
+            waterGradient.addColorStop(0.5, '#1E3A8A');
+            waterGradient.addColorStop(1, '#0C1E4A');
+            ctx.fillStyle = waterGradient;
+            ctx.fillRect(0, waterLevel, canvas.width, canvas.height - waterLevel);
+            
+            // Underwater light rays
+            ctx.save();
+            ctx.globalAlpha = 0.1;
+            for (let i = 0; i < 5; i++) {
+                const x = 100 + i * 200 + Math.sin(Date.now() * 0.0005 + i) * 30;
+                const gradient = ctx.createLinearGradient(x, waterLevel, x - 50, canvas.height);
+                gradient.addColorStop(0, 'rgba(255, 255, 255, 0.3)');
+                gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.moveTo(x, waterLevel);
+                ctx.lineTo(x - 50, canvas.height);
+                ctx.lineTo(x - 30, canvas.height);
+                ctx.lineTo(x + 20, waterLevel);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+        
+        function updateGame() {
+            // Update players
+            player1.update();
+            player2.update();
+            
+            // Handle player input
+            if (player1.isPlayer) {
+                const moveX = (keys['d'] || keys['D'] ? 1 : 0) - (keys['a'] || keys['A'] ? 1 : 0);
+                const moveY = (keys['s'] || keys['S'] ? 1 : 0) - (keys['w'] || keys['W'] ? 1 : 0);
+                player1.move(moveX, moveY);
+                
+                if (keys['q'] || keys['Q']) {
+                    player1.attack();
+                }
+            }
+            
+            // AI Control
+            aiControl(player2, player1);
+            
+            // Update attacks
+            attacks = attacks.filter(attack => {
+                const active = attack.update();
+                
+                if (attack.owner === player1 && attack.checkCollision(player2)) {
+                    player2.takeDamage(attack.damage);
+                    return false;
+                } else if (attack.owner === player2 && attack.checkCollision(player1)) {
+                    player1.takeDamage(attack.damage);
+                    return false;
+                }
+                
+                if (attack.x < 0 || attack.x > canvas.width || 
+                    attack.y < 0 || attack.y > canvas.height) {
+                    return false;
+                }
+                
+                return active;
+            });
+            
+            // Update particles
+            particles = particles.filter(particle => particle.update());
+            
+            // Update bubbles
+            bubbles = bubbles.filter(bubble => bubble.update());
+            
+            // Update UI
+            document.getElementById('p1HP').textContent = Math.ceil(player1.health);
+            document.getElementById('p1Health').style.width = `${player1.health}%`;
+            document.getElementById('p2HP').textContent = Math.ceil(player2.health);
+            document.getElementById('p2Health').style.width = `${player2.health}%`;
+            
+            // Check game over
+            if (player1.health <= 0 || player2.health <= 0) {
+                gameOver();
+            }
+        }
+        
+        function aiControl(ai, target) {
+            const dx = target.x - ai.x;
+            const dy = target.y - ai.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance > 200) {
+                ai.move(Math.sign(dx) * 0.8, Math.sign(dy) * 0.5);
+            } else if (distance < 100) {
+                ai.move(-Math.sign(dx) * 0.6, -Math.sign(dy) * 0.4);
+            } else {
+                const angle = Math.atan2(dy, dx) + Math.PI/2;
+                ai.move(Math.cos(angle) * 0.7, Math.sin(angle) * 0.5);
+            }
+            
+            if (distance < 300 && Math.abs(dy) < 50) {
+                const predictX = target.x + target.vx * 10;
+                const predictDx = predictX - ai.x;
+                
+                if (Math.sign(predictDx) === Math.sign(ai.facing) && Math.random() < 0.05) {
+                    ai.attack();
+                }
+            }
+            
+            if (ai.isUnderwater && Math.random() < 0.02) {
+                ai.vy = -10;
+            }
+            
+            if (!ai.isUnderwater && ai.health < 30 && Math.random() < 0.05) {
+                ai.vy = 8;
+            }
+        }
+        
+        function drawGame() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            drawBackground();
+            
+            bubbles.forEach(bubble => bubble.draw());
+            
+            const entities = [player1, player2, ...attacks];
+            entities.sort((a, b) => a.y - b.y);
+            
+            entities.forEach(entity => entity.draw());
+            
+            particles.forEach(particle => particle.draw());
+            
+            // Draw water surface line
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, waterLevel);
+            for (let x = 0; x <= canvas.width; x += 5) {
+                const y = waterLevel + Math.sin(x * 0.02 + Date.now() * 0.001) * 5;
+                ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+        
+        function gameLoop() {
+            if (!gameStarted) return;
+            
+            updateGame();
+            drawGame();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        function gameOver() {
+            gameStarted = false;
+            const winner = player1.health > 0 ? 'You' : 'Computer';
+            const winnerPokemon = player1.health > 0 ? player1.type : player2.type;
+            
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = '#fff';
+            ctx.font = '48px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 50);
+            
+            ctx.font = '32px Arial';
+            ctx.fillText(`${winner} (${winnerPokemon.toUpperCase()}) Wins!`, canvas.width / 2, canvas.height / 2 + 20);
+            
+            ctx.font = '24px Arial';
+            ctx.fillText('Press R to restart', canvas.width / 2, canvas.height / 2 + 80);
+            
+            const restartHandler = (e) => {
+                if (e.key === 'r' || e.key === 'R') {
+                    window.removeEventListener('keydown', restartHandler);
+                    resetGame();
+                }
+            };
+            window.addEventListener('keydown', restartHandler);
+        }
+        
+        function resetGame() {
+            particles = [];
+            attacks = [];
+            bubbles = [];
+            waves = [];
+            
+            document.getElementById('menu').style.display = 'block';
+            document.getElementById('gameUI').style.display = 'none';
+            player1Pokemon = '';
+            
+            document.getElementById('lugiaSelect').classList.remove('selected');
+            document.getElementById('kyogreSelect').classList.remove('selected');
+            document.getElementById('startBtn').style.display = 'none';
+            
+            // Start button visibility is handled by selectPokemon
+            if (player1Pokemon && pokemonImages.lugia && pokemonImages.kyogre) {
+                document.getElementById('startBtn').style.display = 'inline-block';
+            }
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        
+        // Event listeners
+        window.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+        
+        // Initialize canvas on load
+        window.addEventListener('DOMContentLoaded', () => {
+            const tempCanvas = document.getElementById('gameCanvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCanvas.width = 1200;
+            tempCanvas.height = 700;
+            
+            // Draw initial background
+            const gradient = tempCtx.createLinearGradient(0, 0, 0, tempCanvas.height);
+            gradient.addColorStop(0, '#87CEEB');
+            gradient.addColorStop(1, '#001a33');
+            tempCtx.fillStyle = gradient;
+            tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+        });
+    </script>
+</body>
+</html>
