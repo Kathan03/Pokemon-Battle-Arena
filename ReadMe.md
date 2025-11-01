@@ -1,6 +1,7 @@
+# What a fun way to explore claude-code, Meet:
 # Pokemon-Battle-Arena
 
-A dynamic Pokémon battle game featuring Lugia vs Kyogre, built as a weekend project to explore Claude's capabilities.
+A dynamic Pokémon battle game featuring Lugia vs Kyogre, built as a weekend project to explore Claude-Code, a complete vibe-coded project. This got built in one-shot with no extra prompting, it fasicnates me to see how good these AI code assistants have become.
 
 ## 🎮 About The Project
 
